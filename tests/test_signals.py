@@ -1,12 +1,17 @@
+import datetime as dt
 from http.client import HTTPException
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.contenttypes.models import ContentType
+from django.utils.timezone import now
 
 from pretalx.common.models.log import ActivityLog
+from pretalx.common.text.formatting import MODE_PLAIN, format_map
 from pretalx.event.models import Event
+from pretalx.mail.domain.context import get_mail_context
+from pretalx.mail.domain.placeholders import get_available_placeholders
 from pretalx.schedule.domain.release import freeze_schedule
 
 from pretalx_webhooks import signals
@@ -14,6 +19,20 @@ from pretalx_webhooks.models import WebhookSettings
 from pretalx_webhooks.signals import navigation
 
 pytestmark = pytest.mark.django_db
+
+
+def test_schedule_version_is_available_in_emails(event, schedule):
+    placeholders = get_available_placeholders(event, ["event"])
+    placeholder = placeholders["event_schedule_version"]
+    assert placeholder.render_sample(event) == "1.0"
+    assert (
+        format_map(
+            "Schedule {event_schedule_version}",
+            get_mail_context(event=event),
+            mode=MODE_PLAIN,
+        )
+        == "Schedule 1.0"
+    )
 
 
 @pytest.fixture
@@ -209,9 +228,21 @@ def test_activity_log_without_event_does_not_send_hook(
     send.assert_not_called()
 
 
-def test_real_schedule_release_sends_hook_after_commit(
-    event, hook, django_capture_on_commit_callbacks
+@pytest.mark.parametrize("previous_version", (None, "9.0"))
+def test_real_schedule_release_sends_current_version_after_commit(
+    event, hook, django_capture_on_commit_callbacks, previous_version
 ):
+    if previous_version:
+        previous = event.schedules.create(
+            version=previous_version, published=now() - dt.timedelta(days=1)
+        )
+        event._current_schedule_pk = previous.pk
+    # The event middleware can cache the current schedule before the release.
+    assert (event.current_schedule.version if event.current_schedule else None) == (
+        previous_version
+    )
+    hook.payload = '{"version":"{event_schedule_version}"}'
+    hook.save(update_fields=["payload"])
     with (
         patch.object(signals, "send_request", return_value=204) as send,
         django_capture_on_commit_callbacks(execute=True),
@@ -219,6 +250,7 @@ def test_real_schedule_release_sends_hook_after_commit(
         freeze_schedule(event.wip_schedule, "1.0", notify_speakers=False)
         send.assert_not_called()
     send.assert_called_once()
+    assert send.call_args.args[0]["body"] == '{"version":"1.0"}'
 
 
 def test_navigation_requires_permission(event):

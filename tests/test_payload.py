@@ -57,6 +57,11 @@ def test_payload_without_mail_placeholders_is_unchanged(event):
     assert payload.render_payload(template, event) == template
 
 
+def test_schedule_version_is_empty_before_first_release(event):
+    template = '{"version":"{event_schedule_version}"}'
+    assert payload.render_payload(template, event) == '{"version":""}'
+
+
 def test_unknown_mail_placeholder_is_rejected(event):
     with pytest.raises(ValidationError, match="Unknown placeholder"):
         payload.render_payload('{"event":"{unknown}"}', event)

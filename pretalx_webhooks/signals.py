@@ -12,11 +12,32 @@ from django.utils.translation import gettext_lazy as _
 from django_scopes import scopes_disabled
 
 from pretalx.common.models.log import ActivityLog
+from pretalx.event.models import Event
+from pretalx.mail.domain.placeholders import UntrustedPlainMailTextPlaceholder
+from pretalx.mail.signals import register_mail_placeholders
 from pretalx.orga.signals import nav_event_settings
 
 from .payload import build_request, render_payload
 
 logger = logging.getLogger(__name__)
+
+
+def current_schedule_version(event):
+    schedule = event.current_schedule
+    return schedule.version if schedule else ""
+
+
+@receiver(register_mail_placeholders, dispatch_uid="webhook_mail_placeholders")
+def mail_placeholders(sender, **kwargs):
+    return UntrustedPlainMailTextPlaceholder(
+        "event_schedule_version",
+        ["event"],
+        current_schedule_version,
+        current_schedule_version,
+        _(
+            "The current released schedule version, or empty if no schedule has been released."
+        ),
+    )
 
 
 class TransportError(Exception):
@@ -47,6 +68,7 @@ def send_request(request):
 def send_webhook(event, config):
     try:
         headers = config.headers.values_list("name", "value")
+        event = Event.objects.get(pk=event.pk)
         payload = render_payload(config.payload, event)
         status = send_request(
             build_request(config.url, config.method, payload, headers)

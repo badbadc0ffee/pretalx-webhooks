@@ -55,6 +55,13 @@ msgid "Select GET, POST, or PUT."
 msgstr "Wähle GET, POST oder PUT aus."
 
 #: pretalx_webhooks/signals.py
+msgid ""
+"The current released schedule version, or empty if no schedule has been released."
+msgstr ""
+"Die aktuell veröffentlichte Programmversion oder leer, wenn noch kein Programm "
+"veröffentlicht wurde."
+
+#: pretalx_webhooks/signals.py
 #: pretalx_webhooks/templates/pretalx_webhooks/settings.html
 msgid "Webhook"
 msgstr "Webhook"
