@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 from django_scopes import scopes_disabled
 
 from pretalx.common.models.log import ActivityLog
+from pretalx.event.models import Event
 from pretalx.mail.domain.placeholders import UntrustedPlainMailTextPlaceholder
 from pretalx.mail.signals import register_mail_placeholders
 from pretalx.orga.signals import nav_event_settings
@@ -22,13 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 def current_schedule_version(event):
-    # Query directly: event.current_schedule may still cache the previous release.
-    return (
-        event.schedules.filter(published__isnull=False)
-        .order_by("-published")
-        .values_list("version", flat=True)
-        .first()
-    ) or ""
+    schedule = event.current_schedule
+    return schedule.version if schedule else ""
 
 
 @receiver(register_mail_placeholders, dispatch_uid="webhook_mail_placeholders")
@@ -72,6 +68,7 @@ def send_request(request):
 def send_webhook(event, config):
     try:
         headers = config.headers.values_list("name", "value")
+        event = Event.objects.get(pk=event.pk)
         payload = render_payload(config.payload, event)
         status = send_request(
             build_request(config.url, config.method, payload, headers)
