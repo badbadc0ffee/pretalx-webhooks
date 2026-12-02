@@ -12,11 +12,36 @@ from django.utils.translation import gettext_lazy as _
 from django_scopes import scopes_disabled
 
 from pretalx.common.models.log import ActivityLog
+from pretalx.mail.domain.placeholders import UntrustedPlainMailTextPlaceholder
+from pretalx.mail.signals import register_mail_placeholders
 from pretalx.orga.signals import nav_event_settings
 
 from .payload import build_request, render_payload
 
 logger = logging.getLogger(__name__)
+
+
+def current_schedule_version(event):
+    # Query directly: event.current_schedule may still cache the previous release.
+    return (
+        event.schedules.filter(published__isnull=False)
+        .order_by("-published")
+        .values_list("version", flat=True)
+        .first()
+    ) or ""
+
+
+@receiver(register_mail_placeholders, dispatch_uid="webhook_mail_placeholders")
+def mail_placeholders(sender, **kwargs):
+    return UntrustedPlainMailTextPlaceholder(
+        "event_schedule_version",
+        ["event"],
+        current_schedule_version,
+        current_schedule_version,
+        _(
+            "The current released schedule version, or empty if no schedule has been released."
+        ),
+    )
 
 
 class TransportError(Exception):
